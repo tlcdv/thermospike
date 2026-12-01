@@ -39,7 +39,7 @@ def effective_sample_size(samples: np.ndarray, model: Optional[BoltzmannMachine]
     """Worst case effective sample size over every neuron that changes, and over the energy if a model is given."""
     series: List[np.ndarray] = [samples[:, k] for k in range(samples.shape[1]) if np.var(samples[:, k]) > 0]
     if model is not None:
-        energies = np.array([model.energy(z) for z in samples])
+        energies = model.energies(samples)
         if np.var(energies) > 0:
             series.append(energies)
     if not series:

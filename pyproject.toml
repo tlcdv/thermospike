@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "thermospike"
-version = "0.1.0"
+version = "0.2.0"
 description = "Stochastic spiking neurons that sample from Boltzmann distributions, with a count of the random bits and synaptic events each sample costs."
 readme = "README.md"
 license = "MIT"
