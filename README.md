@@ -8,6 +8,10 @@ Stochastic spiking neurons that sample from Boltzmann distributions. The library
 
 thermospike sits between two fields. Thermodynamic and probabilistic computing use physical noise to sample (p-bits, Gibbs samplers). Neuromorphic engineering uses spikes and event driven synapses. Neural sampling theory (Buesing, Bill, Nessler and Maass, 2011) shows that a network of stochastic spiking neurons with a refractory period samples from the same Boltzmann distribution as a p-bit network. thermospike implements both and measures the difference in cost.
 
+## Scope
+
+thermospike is a general library. It is the neutral layer between a model description and many stochastic back ends, with one cost count. The agent of The Consciousness Research is its first serious client. The library makes no claim about consciousness.
+
 ## Status
 
 Version 0.1.0. Small networks in pure Python and NumPy. Every sampler is checked against the exact distribution, found by enumerating every state. An FPGA reference design is planned and does not exist yet.
