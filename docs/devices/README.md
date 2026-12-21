@@ -17,7 +17,7 @@ Tolerances for every check below were fixed in `preregistration.md` before any r
 
 ## Model and its source
 
-Simplified JART VCM model: V. Ntinas, D. Patel, Y. Wang, I. Messaris, V. Rana, S. Menzel, A. Ascoli, R. Tetzlaff, SMACD 2023, doi:10.1109/SMACD58065.2023.10192107. It approximates the current of the JART VCM v1b var model of Forschungszentrum Juelich (C. Bengel et al., IEEE TCAS-I 67(12), 2020, doi:10.1109/TCSI.2020.3018502) with an explicit formula and keeps its ionic state equation. The equations and coefficients come from the authors' public description; the code in this repository is written from scratch.
+Simplified JART VCM model: V. Ntinas, D. Patel, Y. Wang, I. Messaris, V. Rana, S. Menzel, A. Ascoli, R. Tetzlaff, SMACD 2023, doi:10.1109/SMACD58065.2023.10192107. It approximates the current of the JART VCM v1b var model of Forschungszentrum Juelich (C. Bengel et al., IEEE TCAS-I 67(12), 2020, doi:10.1109/TCSI.2020.3018502) with an explicit formula and keeps its ionic state equation. The equations and coefficients come from the authors' public description; the code in this repository is an independent implementation.
 
 The original JART VCM v1b Verilog-A file was not used. It is distributed through Juelich DATA without an explicit licence (the group asks for a citation), and compiling Verilog-A for ngspice needs OpenVAF, which was not installed in the environment that produced these results. With it, the original model can replace the behavioural netlist and gates A1 and A2 run unchanged.
 

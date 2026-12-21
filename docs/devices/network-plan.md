@@ -4,7 +4,7 @@ Gate C is fixed in `preregistration.md`. This file says how it will be run, so t
 
 ## Data
 
-Open resting state EEG with eyes closed and eyes open segments (alpha is the marker that must move). Candidates, licence to be read in full before any download: the PhysioNet EEG Motor Movement/Imagery baseline runs (runs 1 and 2, 64 channels, 160 Hz) and the MPI Leipzig LEMON resting state set on OpenNeuro. Download goes to a scratch folder outside the repository; no EEG data is committed.
+Open resting state EEG with eyes closed and eyes open segments (alpha is the marker that must move). Candidates, licence to be read in full before any download: the PhysioNet EEG Motor Movement/Imagery baseline runs (runs 1 and 2, 64 channels, 160 Hz) and the MPI Leipzig LEMON resting state set on OpenNeuro. Download goes to a temporary folder outside the repository; no EEG data is committed.
 
 ## Software reference (float64)
 
