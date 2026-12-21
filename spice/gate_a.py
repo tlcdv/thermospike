@@ -84,7 +84,7 @@ def main():
                 lambda **k: cell_netlist(SWEEP, T_END, r_filament=r, l_disc=l_disc, n0=N0, n_min=NMIN, n_max=NMAX, **k)
             )
             t_sp = time.time() - t0
-            i_sp_dev = -sp["i"]  # ngspice reports the current into the + node of the sense source
+            i_sp_dev = sp["i"]  # the sense source carries the device current from node a to ground
             dev = JartTudVcm(r, l_disc, n_min=NMIN, n_max=NMAX)
             t_np, _, n_np, _ = dev.integrate(triangle, T_END, N0, max_rel_change=2e-3, max_dt=1e-3, record=True)
             # A1: compare at the ngspice time points; NumPy state interpolated in log space.

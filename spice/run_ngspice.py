@@ -31,3 +31,4 @@ def run(netlist_builder, **kw):
         "n": np.asarray(data["vnd"]),
         "i": np.asarray(data["ivsense"]),
     }
+

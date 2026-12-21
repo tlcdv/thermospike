@@ -64,6 +64,7 @@ print(sampler.counters)                          # random bits, spikes, synaptic
 | `exact_chain_marginals` | Exact O(n) log-space transfer-matrix marginals, adjacent pair correlations and mean energy for 1D chains of any length |
 | `effective_sample_size`, `integrated_autocorrelation_time` | Mixing diagnostics, so costs are compared per independent sample |
 | `and_gate`, `max_cut`, `random_machine`, `ising_chain`, `random_chain`, `grid_machine`, `sparse_random_machine` | Dense and sparse example problems |
+| `devices.JartTudVcm`, `devices.PulseMapDevice`, `devices.OperatingConditions` | Device layer (in development): an HfOx memristive cell model in NumPy and ngspice, and a fast layer fitted from ngspice pulse runs, with ambient temperature and radiation dose as parameters. See `docs/devices/README.md` |
 
 ## Cost measurements (v0.2.0)
 
