@@ -40,3 +40,16 @@ A spiking network with memristive synapses computes three EEG markers on open re
 - Aperiodic exponent of the power spectrum: within 0.10 of the reference.
 - Lempel Ziv complexity (normalised): within 5% relative of the reference.
 - Pass only if all three hold on every recording and every seed.
+
+## Addendum, 2026-12-21 evening: the original JART VCM v1b var model
+
+Written before any run of the original model. The owner approved compiling OpenVAF and opened access to Juelich DATA. The original Verilog-A file (JART VCM v1b var, doi:10.26165/JUELICH-DATA/FERGKU, CC0) is compiled with OpenVAF-Reloaded and loaded in ngspice through OSDI. The tolerances are the ones already fixed above; none is new.
+
+Edits to the original file, only those needed to run it in ngspice, each listed in the edited copy: the ambient temperature `T0` becomes a parameter (it is a fixed local constant of 293 K in the original); the cycle to cycle variability events (`@(cross ...)`) and the persistent switch `trig` are removed, with the filament radius and disc length held at `rnew` and `lnew`. ngspice does not keep hidden state between evaluations, and with `rnew = rdet`, `lnew = ldet` and no events the removed code leaves the equations unchanged.
+
+State bounds and start as in gate A: 0.004, 22 and 0.010 (10^26 m^-3).
+
+- Gate A0 (setup check): the original model in ngspice against the published Cadence traces of the same model, nine corners, same sweep. Pass if the median absolute log10 current difference is at most 0.1 decades at every corner.
+- Gate A3: the simplified model (ngspice netlist of this branch) against the original model in ngspice, nine corners at 293 K, same sweep and metric, tolerance 0.1 decades at every corner.
+- Gate A4: the same comparison for the nominal device at 233, 273, 310 and 358 K, tolerance 0.1 decades at every temperature.
+- Gate B2: the fitted device layer (fit 3) against full ngspice pulse trains of the original model, protocol of gate B, five temperatures, median relative error at most 5% and maximum at most 15% at every temperature.
