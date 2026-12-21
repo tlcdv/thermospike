@@ -19,7 +19,7 @@ Tolerances for every check below were fixed in `preregistration.md` before any r
 
 Simplified JART VCM model: V. Ntinas, D. Patel, Y. Wang, I. Messaris, V. Rana, S. Menzel, A. Ascoli, R. Tetzlaff, SMACD 2023, doi:10.1109/SMACD58065.2023.10192107. It approximates the current of the JART VCM v1b var model of Forschungszentrum Juelich (C. Bengel et al., IEEE TCAS-I 67(12), 2020, doi:10.1109/TCSI.2020.3018502) with an explicit formula and keeps its ionic state equation. The equations and coefficients come from the authors' public description; the code in this repository is an independent implementation.
 
-The original JART VCM v1b Verilog-A file was not used. It is distributed through Juelich DATA without an explicit licence (the group asks for a citation), and compiling Verilog-A for ngspice needs OpenVAF, which was not installed in the environment that produced these results. With it, the original model can replace the behavioural netlist and gates A1 and A2 run unchanged.
+The original JART VCM v1b var Verilog-A file is now used as the reference too (next section). Juelich DATA releases it under CC0 (doi:10.26165/JUELICH-DATA/FERGKU, read on 2026-12-21); the group asks for a citation.
 
 ## Results (ngspice 42)
 
@@ -56,6 +56,23 @@ Fit 3, relative error of the read conductance after each of the 100 pulses (tole
 The maxima at 293 and 358 K sit on the RESET pulse where the state drops abruptly, and are close to the 15% limit. Files: `results/gate_b.json` (fit 3), `results/gate_b_attempt1.json`, `results/gate_b_attempt2.json`.
 
 Not tested: temperatures between the five measured ones (the layer blends neighbours), and the nine variability corners against full transients.
+
+## Against the original JART VCM v1b var model
+
+Setup: `spice/jart_vcm_v1b_var_ngspice.va` is the CC0 original with eight edits listed at its top, none of which changes an equation: ambient temperature as a parameter, cycle to cycle events and hidden state removed (ngspice keeps none), values the original uses before assigning them computed first, the state integral on an internal node instead of idt(), unused nets removed, and a 0/0 at the first Newton step avoided. It is compiled with OpenVAF-Reloaded (GPL-3.0, built from source, LLVM 18) and loaded in ngspice 42. ngspice 42 reads OSDI 0.3 and OpenVAF-Reloaded writes 0.5, so a local six line patch to OpenVAF labels the library 0.3; the 0.5 descriptor starts with the 0.3 layout and the library holds one module. ngspice 48 or newer would load it unpatched. Script: `spice/gate_original.py`, results: `results/gate_original.json`.
+
+| Gate | What | Result |
+|---|---|---|
+| A0 | original in ngspice against the published Cadence traces of the original | PASS, median 0.0002 to 0.0003 decades at 9 corners |
+| A3 | simplified against original, 9 corners, 293 K | FAILED, median 0.64 to 0.85 decades |
+| A4 | same, nominal device at 233, 273, 310, 358 K | FAILED at 233, 273, 310 K (0.32 to 0.86); 358 K passes (0.0024) |
+| B2 | fitted layer against original pulse trains, 5 temperatures | FAILED at 273, 310, 358 K; 233 and 293 K pass |
+
+A0 shows that the compiled original in ngspice reproduces Cadence, so the reference is sound.
+
+Why A3 and A4 fail: the original asks the solver for 5 ps steps whenever the state moves fast, so 22,106 of its 27,498 time points (nominal device, 293 K) sit inside the two switching instants, where a timing offset of milliseconds gives a large current gap. The preregistered metric takes the median over the reference's own time points, so it measures the switching instants. Resampled on a uniform 1 ms grid (a diagnostic, not a gate), the two models agree to a median of 0.0017 to 0.0019 decades at 233, 293 and 358 K, and SET and RESET voltages agree within 15 mV and 6 mV. The gates stay FAILED as written.
+
+Why B2 fails, and what it means for the fitted layer: under pulse trains the simplified model itself departs from the original. Its read conductance in the high resistance state is 5% to 10% lower (293 K: 1.17e-5 against 1.29e-5 S), and near the abrupt thresholds it switches one or two pulses earlier or later (310 K: SET on pulse 6 against 7; 273 K: the original SETs on pulse 40, the simplified model not at all; 358 K: RESET on pulse 47 against 48). The original computes the electronic current from a Schottky and tunnelling barrier that depends on the local temperature; the simplified formula was fitted at one temperature. The fitted layer follows the simplified model (gate B), so it carries these differences. The fix is to refit the layer from the original model.
 
 ## Limits
 
