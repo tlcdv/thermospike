@@ -86,6 +86,64 @@ def rate_sweep(job):
     return x[:POINTS], f[:POINTS]
 
 
+def rate_sweep_original(job, return_current=False):
+    """Rate of the original JART VCM v1b var at fixed states (fixN mode, one DC point each).
+
+    With ``return_current`` it returns the cell current instead (used at the read voltage).
+    """
+    amplitude, t0, r, l, osdi = job
+    xs = np.linspace(X_LO, X_HI, POINTS)
+    lines = [
+        "* rate sweep, original model",
+        f".model jart jart_vcm_1b_var rnew={r!r} rdet=45e-9 lnew={l!r} ldet=0.4 "
+        f"Ndiscmax={N_MAX!r} Ndiscmin={N_MIN!r} Ninit=0.01 T0={t0!r} fixN=0.01",
+        f"Vin a 0 DC {amplitude!r}",
+        "N1 a s jart",
+        "Vsense s 0 0",
+        ".control",
+        f"pre_osdi {osdi}",
+        "option numdgt=15",
+    ]
+    for x in xs:
+        lines += [f"altermod jart fixN={float(np.exp(x))!r}", "op", "print v(n1#ion) i(vsense)", "destroy all"]
+    lines += ["quit", ".endc", ".end", ""]
+    with tempfile.TemporaryDirectory() as tmp:
+        cir = os.path.join(tmp, "rate.cir")
+        with open(cir, "w") as f:
+            f.write("\n".join(lines))
+        proc = subprocess.run(["ngspice", "-b", cir], capture_output=True, text=True, timeout=300)
+    vals = [float(line.split("=")[1]) for line in proc.stdout.splitlines() if line.strip().startswith("v(n1#ion)")]
+    curr = [float(line.split("=")[1]) for line in proc.stdout.splitlines() if line.strip().startswith("i(vsense)")]
+    if len(vals) != POINTS or len(curr) != POINTS:
+        raise RuntimeError(f"expected {POINTS} operating points, got {len(vals)}:\n" + proc.stdout[-2000:])
+    # dn/dt = -V(ion) / (A * lvar * q * zvo) / 1e26, Equation 1 of the original.
+    area = np.pi * r * r
+    k = 1.0 / (area * l * 1e-9 * 1.602176634e-19 * 2) / 1e26
+    if return_current:
+        return xs, np.array(curr)
+    return xs, -k * np.array(vals)
+
+
+def repair(x, f, sign, window=9):
+    """Replace isolated failed operating points by interpolation in log rate.
+
+    A point fails when its rate has the wrong sign, or when it differs from the
+    median of its neighbours by more than a factor of 10 (a DC solve that
+    converged to a different solution). Returns the repaired rate and the count.
+    """
+    g = sign * f
+    lg = np.log(np.where(g > 0, g, np.nan))
+    pad = window // 2
+    padded = np.pad(lg, pad, mode="edge")
+    med = np.array([np.nanmedian(padded[i:i + window]) for i in range(lg.size)])
+    bad = ~np.isfinite(lg) | (np.abs(lg - med) > np.log(10.0))
+    if bad.all():
+        raise RuntimeError("no valid operating point")
+    lg_fixed = lg.copy()
+    lg_fixed[bad] = np.interp(x[bad], x[~bad], lg[~bad])
+    return sign * np.exp(lg_fixed), int(bad.sum())
+
+
 def tau_table(x, f, sign):
     """tau(x) = integral of n / f(n) dx, trapezoid on the log grid. ``sign`` is +1 for SET, -1 for RESET."""
     n = np.exp(x)
@@ -99,22 +157,34 @@ def tau_table(x, f, sign):
 
 
 def build(job):
-    t0, r, l = job
+    t0, r, l, osdi = job
     out = {}
     for name, amplitude, sign in (("set", P.SET_V, +1), ("reset", P.RESET_V, -1)):
-        x, f = rate_sweep((amplitude, t0, r, l))
+        x, f = rate_sweep_original((amplitude, t0, r, l, osdi)) if osdi else rate_sweep((amplitude, t0, r, l))
+        f, repaired = repair(x, f, sign) if osdi else (f, 0)
         tau = tau_table(x, f, sign)[::STORE_EVERY]
-        out[name] = {"tau_s": [float(f"{v:.9e}") for v in tau]}
+        out[name] = {"tau_s": [float(f"{v:.9e}") for v in tau], "repaired_points": repaired}
+    if osdi:
+        # Read conductance of the original at the read voltage: its electronic current
+        # depends on temperature, which the simplified formula does not capture.
+        x, i_read = rate_sweep_original((P.READ_V, t0, r, l, osdi), return_current=True)
+        g = i_read / P.READ_V
+        g, repaired = repair(x, g, +1)
+        out["read_g_s"] = [float(f"{v:.9e}") for v in g[::STORE_EVERY]]
+        out["read_repaired_points"] = repaired
     return out
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", required=True)
+    ap.add_argument("--osdi", help="compiled original JART VCM v1b var; fit from it instead of the simplified netlist")
     args = ap.parse_args()
     t0 = time.time()
     result = {
-        "model": "simplified JART VCM (Ntinas et al. 2023), ngspice behavioural netlist, DC rate sweeps",
+        "model": ("original JART VCM v1b var (OSDI), ngspice DC operating points with the state held"
+                  if args.osdi else
+                  "simplified JART VCM (Ntinas et al. 2023), ngspice behavioural netlist, DC rate sweeps"),
         "n_min": N_MIN,
         "n_max": N_MAX,
         "pulses": {
@@ -127,9 +197,11 @@ def main():
         "corners_293k": [],
     }
     corners = [(r, l) for r in CORNER_RADII for l in CORNER_LENGTHS]
-    jobs = [(t, 45e-9, 0.4) for t in P.TEMPERATURES] + [(293.0, r, l) for r, l in corners]
-    with ProcessPoolExecutor(max_workers=os.cpu_count()) as pool:
-        res = list(pool.map(build, jobs))
+    jobs = [(t, 45e-9, 0.4, args.osdi) for t in P.TEMPERATURES] + [(293.0, r, l, args.osdi) for r, l in corners]
+    res = []
+    for job in jobs:  # one after another: parallel ngspice runs of the original stalled
+        res.append(build(job))
+        print("built", job[:3], round(time.time() - t0, 1), "s", flush=True)
     for t, m in zip(P.TEMPERATURES, res[: len(P.TEMPERATURES)]):
         result["nominal"]["by_temperature"][str(t)] = m
     for (r, l), m in zip(corners, res[len(P.TEMPERATURES):]):

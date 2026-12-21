@@ -28,7 +28,10 @@ import pulse_train as P  # noqa: E402
 import run_ngspice  # noqa: E402
 from jart_tud_netlist import cell_netlist  # noqa: E402
 from thermospike.devices import OperatingConditions  # noqa: E402
-from thermospike.devices.fitted import PulseMapDevice  # noqa: E402
+from thermospike.devices.fitted import DATA, PulseMapDevice, load_maps  # noqa: E402
+
+# Gate B tests fit 3, the layer fitted from the simplified netlist.
+SIMPLIFIED_MAPS = load_maps(os.path.join(os.path.dirname(DATA), "hfox_pulse_maps_simplified.json"))
 
 MEDIAN_TOL, MAX_TOL = 0.05, 0.15
 
@@ -67,7 +70,7 @@ def main():
             runs = list(pool.map(ngspice_train, P.TEMPERATURES))
     rows = []
     for temperature, g_sp, n_sp, divisions, npts in runs:
-        dev = PulseMapDevice(1, OperatingConditions(temperature_k=temperature))
+        dev = PulseMapDevice(1, OperatingConditions(temperature_k=temperature), maps=SIMPLIFIED_MAPS)
         state = np.array([P.N0])
         g_fit = []
         for k in range(P.N_SET + P.N_RESET):

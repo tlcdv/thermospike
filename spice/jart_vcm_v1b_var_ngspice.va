@@ -29,6 +29,10 @@
 //     contribution makes the ngspice matrix singular.
 //  8. The step size guard divides by Nreal instead of V(N); they are equal at
 //     every solution, but V(N) is 0 at the first Newton iteration (0/0).
+//  9. A parameter fixN (default 0, no effect) holds the state for rate
+//     extraction: with fixN > 0 a DC analysis gives the ionic rate at that
+//     state. The thermal network has no heat capacity, so this rate is the
+//     one the transient uses.
 // ---------------------------------------------------------------------------
 // JART VCM1 compact model
 // This model has been published in the following papers
@@ -64,6 +68,7 @@ module JART_VCM_1b_VAR( AE, OE );
 	localparam Arichardson  = 6.01e5;								// Richardson's constant [A/m^2K^2]  
 	localparam mdiel		  = 9.10938e-31;			  				// electron rest mass [kg]
 	localparam zvo		  = 2;									// oxygen vacancy charge number
+	parameter real fixN = 0 from [0:inf);						// edit 9: rate extraction mode when > 0
 	parameter real T0 = 293 from (0:inf);					// ambient temperature [K] (edit 1)
 
 //  fitting parameters
@@ -140,11 +145,22 @@ A =`M_PI*pow(rvar,2); // cross sectional filament area
 // d(Nchange)/dt = -trig/(A*lvar*1e-9*q*zvo)*V(ion)/1e26, with Nchange = V(nch).
 // The 1e-20 S leak only fixes the operating point when the ionic rate is zero
 // (time constant about 3e12 years).
-I(nch,gnd) <+ ddt(V(nch,gnd));
-I(nch,gnd) <+ trig/(A*lvar*1e-9*`P_Q*zvo)*V(ion,gnd)/1e26;
-I(nch,gnd) <+ 1e-20*V(nch,gnd);
-Nchange=V(nch,gnd);
-Nreal=Ninitreal + Nchange;
+if (fixN > 0)
+	begin
+		// edit 9: rate extraction mode (off by default): the state is held at
+		// fixN so that a DC analysis gives the ionic rate V(ion) at that state.
+		I(nch,gnd) <+ V(nch,gnd);
+		Nchange=0;
+		Nreal=fixN;
+	end
+else
+	begin
+		I(nch,gnd) <+ ddt(V(nch,gnd));
+		I(nch,gnd) <+ trig/(A*lvar*1e-9*`P_Q*zvo)*V(ion,gnd)/1e26;
+		I(nch,gnd) <+ 1e-20*V(nch,gnd);
+		Nchange=V(nch,gnd);
+		Nreal=Ninitreal + Nchange;
+	end
 V(N,gnd)<+Nreal;
 Rdisc=lvar*1e-9/(Nreal*1e26*zvo*`P_Q*un*A);	// Equation 13
 Rplug=((lcell-lvar)*1e-9/(Nplug*1e26*zvo*`P_Q*un*A));	// Equation 13

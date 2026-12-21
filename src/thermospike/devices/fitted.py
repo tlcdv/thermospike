@@ -104,6 +104,7 @@ class PulseMapDevice:
                 name: [[(1.0, *self._prep(c[name]))] for c in corners] for name in ("set", "reset")
             }
             self._group = pick
+            self._read = [[(1.0, np.log(np.asarray(c["read_g_s"])))] if "read_g_s" in c else None for c in corners]
             radius = np.array([corners[k]["r_filament_m"] for k in pick])
             length = np.array([corners[k]["l_disc_nm"] for k in pick])
         else:
@@ -118,6 +119,11 @@ class PulseMapDevice:
                 for name in ("set", "reset")
             }
             self._group = np.zeros(self.size, dtype=int)
+            if "read_g_s" in byt[key[lo]]:
+                self._read = [[(1 - w, np.log(np.asarray(byt[key[lo]]["read_g_s"]))),
+                               (w, np.log(np.asarray(byt[key[hi]]["read_g_s"])))]]
+            else:
+                self._read = [None]
             radius = np.full(self.size, self.maps["nominal"]["r_filament_m"])
             length = np.full(self.size, self.maps["nominal"]["l_disc_nm"])
         self.cells = JartTudVcm(radius, length, n_min=self.n_min, n_max=self.n_max, conditions=self.conditions)
@@ -168,7 +174,22 @@ class PulseMapDevice:
 
     def conductance(self, state, age_s: float = 0.0) -> np.ndarray:
         """Read conductance [S] at the read voltage, with the optional assumed noise and drift."""
-        g = np.asarray(self.cells.conductance(np.asarray(state, float), self.read_v), float)
+        state = np.asarray(state, float)
+        if all(r is not None for r in self._read):
+            # Read conductance measured on the original model (temperature dependent).
+            g_grid = self.maps["log_n_grid"]
+            lg = np.linspace(g_grid["start"], g_grid["stop"], g_grid["points"])
+            x = np.log(np.clip(state, self.n_min, self.n_max))
+            group = np.broadcast_to(self._group, x.shape) if x.shape == self._group.shape else np.zeros(x.shape, int)
+            logg = np.zeros(x.shape)
+            for gidx in np.unique(group):
+                sel = group == gidx
+                for w, table in self._read[gidx]:
+                    if w:
+                        logg[sel] += w * np.interp(x[sel], lg, table)
+            g = np.exp(logg)
+        else:
+            g = np.asarray(self.cells.conductance(state, self.read_v), float)
         if self.drift_per_decade and age_s > 1.0:
             g = g * max(0.0, 1.0 - self.drift_per_decade * np.log10(age_s))
         if self.read_noise_rel:

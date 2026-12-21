@@ -11,7 +11,7 @@ Tolerances for every check below were fixed in `preregistration.md` before any r
 | Model in NumPy | `src/thermospike/devices/jart_tud.py` | Explicit current formula plus ionic state equation, vectorised over devices |
 | Model in ngspice | `spice/jart_tud_netlist.py` | The same equations written again as an ngspice behavioural netlist (no Verilog-A compiler needed) |
 | Gates A1 and A2 | `spice/gate_a.py` | Sweep at nine device corners; ngspice against NumPy, and ngspice against published traces of the original model |
-| Fit | `spice/fit_device_layer.py` | Switching rate dn/dt at each pulse voltage, from ngspice DC sweeps, at five ambient temperatures and nine device corners |
+| Fit | `spice/fit_device_layer.py` | Switching rate dn/dt at each pulse voltage and read conductance, from ngspice operating points of the original model (or DC sweeps of the simplified netlist), at five ambient temperatures and nine device corners |
 | Fast layer | `src/thermospike/devices/fitted.py` | `PulseMapDevice`: programs thousands of devices from the measured rates without solving the ODE |
 | Gate B | `spice/gate_b.py` | Full pulse trains in ngspice against the fast layer |
 
@@ -72,12 +72,38 @@ A0 shows that the compiled original in ngspice reproduces Cadence, so the refere
 
 Why A3 and A4 fail: the original asks the solver for 5 ps steps whenever the state moves fast, so 22,106 of its 27,498 time points (nominal device, 293 K) sit inside the two switching instants, where a timing offset of milliseconds gives a large current gap. The preregistered metric takes the median over the reference's own time points, so it measures the switching instants. Resampled on a uniform 1 ms grid (a diagnostic, not a gate), the two models agree to a median of 0.0017 to 0.0019 decades at 233, 293 and 358 K, and SET and RESET voltages agree within 15 mV and 6 mV. The gates stay FAILED as written.
 
-Why B2 fails, and what it means for the fitted layer: under pulse trains the simplified model itself departs from the original. Its read conductance in the high resistance state is 5% to 10% lower (293 K: 1.17e-5 against 1.29e-5 S), and near the abrupt thresholds it switches one or two pulses earlier or later (310 K: SET on pulse 6 against 7; 273 K: the original SETs on pulse 40, the simplified model not at all; 358 K: RESET on pulse 47 against 48). The original computes the electronic current from a Schottky and tunnelling barrier that depends on the local temperature; the simplified formula was fitted at one temperature. The fitted layer follows the simplified model (gate B), so it carries these differences. The fix is to refit the layer from the original model.
+Why B2 fails, and what it means for the fitted layer: under pulse trains the simplified model itself departs from the original. Its read conductance in the high resistance state is 5% to 10% lower (293 K: 1.17e-5 against 1.29e-5 S), and near the abrupt thresholds it switches one or two pulses earlier or later (310 K: SET on pulse 6 against 7; 273 K: the original SETs on pulse 40, the simplified model not at all; 358 K: RESET on pulse 47 against 48). The original computes the electronic current from a Schottky and tunnelling barrier that depends on the local temperature; the simplified formula was fitted at one temperature. The fitted layer of fit 3 follows the simplified model (gate B), so it carries these differences.
+
+### Refit from the original model (fits 4 and 5)
+
+The original's thermal network has no heat capacity, so at a fixed cell voltage its state still obeys one equation dn/dt = f(n) and the tau method of fit 3 applies. `spice/jart_vcm_v1b_var_ngspice.va` has a parameter `fixN` (edit 9, default off) that holds the state, so an ngspice operating point at the pulse voltage gives the original's ionic rate at that state (4001 states per pulse voltage, temperature and corner).
+
+At 1.3 V (RESET) the DC solve sometimes lands on a second, cold solution of the electro thermal loop (rates 50 to 180 decades lower than at the neighbouring states). Between 14 and 40 of the 4001 points per RESET sweep did so; the fit replaces such isolated points by interpolation and counts them in the JSON (`repaired_points`). Gate B2 checks the outcome against transients, which follow their own branch.
+
+| Fit | Source of the switching rate | Source of the read conductance | Gate B2 (original pulse trains) |
+|---|---|---|---|
+| 3 | simplified netlist | simplified formula | FAILED at 273, 310, 358 K (`results/gate_original_fit3.json`) |
+| 4 | original model | simplified formula | FAILED at 273 and 358 K (`results/gate_original_fit4.json`) |
+| 5 | original model | original model (read current at -0.2 V, per temperature and corner) | FAILED at 273 K only (`results/gate_original.json`) |
+
+Fit 5, relative error of the read conductance after each of the 100 pulses against the original (tolerance: median 5%, max 15%):
+
+| Ambient | Median | Max | Pulse of the max | Result |
+|---|---|---|---|---|
+| 233 K | 0.00% | 0.01% | 22 | PASS |
+| 273 K | 0.08% | 93.7% | 42 | FAILED |
+| 293 K | 0.06% | 11.6% | 65 | PASS |
+| 310 K | 0.05% | 7.1% | 58 | PASS |
+| 358 K | 0.03% | 0.96% | 48 | PASS |
+
+Why 273 K fails: there the SET lands on the last SET pulse (pulse 40), in the middle of the runaway, and the fitted layer leaves the cell less fully set (read conductance 6.04e-4 against 6.13e-4 S), so its RESET comes two pulses early (pulse 41 against 43). The layer leaves out the 1 ns pulse edges, and during the runaway the state moves on that timescale. Modelling the edges in the fit is the next step; it is not done.
+
+Fit 5 is the default (`hfox_pulse_maps.json`); fit 3 is kept as `hfox_pulse_maps_simplified.json`. Gate B (fit 3 against the simplified model) is unchanged and is no longer the target.
 
 ## Limits
 
 * The cell switches abruptly in both directions (filamentary runaway) and the model has no compliance current. Analog programming in this model means the slow creep before switching and the tail after it. A transistor or a series resistor that limits the SET current is the usual fix and is not modelled yet.
-* Temperature acts only on ionic motion. The fitted electronic current formula was fitted at 293 K and does not change with temperature.
+* In the simplified model (`JartTudVcm`) temperature acts only on ionic motion; its current formula was fitted at 293 K. The default fitted layer reads conductance from the original model, which includes the temperature dependence of the electronic current.
 * No read noise, no retention drift, no cycle to cycle variability. `PulseMapDevice` exposes read noise and drift as explicit assumptions with default zero.
 * Radiation dose is accepted and ignored. Evidence: TiN/HfO2/TiN cells showed no degradation up to 5 Grad(Si) under 1 MeV protons (He and Geer, MRS Proc. 1430, 2012, doi:10.1557/opl.2012.1101). One study, single cells, protons only.
 * ngspice clamps divisors smaller than about 1e-32 in behavioural expressions. The netlist is written so that no intermediate is that small; an earlier version that divided by the elementary charge underestimated ionic motion by a factor of about 1.2e10.
@@ -89,8 +115,11 @@ Why B2 fails, and what it means for the fitted layer: under pulse trains the sim
 ```
 sudo apt-get install ngspice            # ngspice 42 was used
 python spice/gate_a.py --reference Sim_Results_Cadence_JART_Original.csv --out docs/devices/results/gate_a.json
-python spice/fit_device_layer.py --out src/thermospike/devices/data/hfox_pulse_maps.json
+python spice/fit_device_layer.py --out src/thermospike/devices/data/hfox_pulse_maps_simplified.json   # fit 3
 python spice/gate_b.py --out docs/devices/results/gate_b.json
+OPENVAF_OSDI_MINOR=3 openvaf-r spice/jart_vcm_v1b_var_ngspice.va -o jart_v1b_var.osdi
+python spice/fit_device_layer.py --osdi jart_v1b_var.osdi --out src/thermospike/devices/data/hfox_pulse_maps.json  # fit 5
+python spice/gate_original.py --osdi jart_v1b_var.osdi --reference Sim_Results_Cadence_JART_Original.csv --out docs/devices/results/gate_original.json
 ```
 
 The reference traces for gate A2 are distributed by the authors of the simplified model (GitHub `vntinas/JART-TUD-VCM-memristor-model`) and are not copied here.

@@ -6,7 +6,9 @@ import numpy as np
 import pytest
 
 from thermospike.devices import JartTudVcm, OperatingConditions
-from thermospike.devices.fitted import PulseMapDevice
+from thermospike.devices.fitted import DATA, PulseMapDevice, load_maps
+
+SIMPLIFIED_MAPS = os.path.join(os.path.dirname(DATA), "hfox_pulse_maps_simplified.json")
 
 
 def test_conditions_validate():
@@ -96,12 +98,17 @@ def test_pulse_maps_load_and_move_the_right_way():
     assert g[1] > 10 * g[0]
 
 
-def test_pulse_maps_follow_the_ode_before_switching():
-    # A few SET pulses from the high resistance state, compared with direct integration.
+def test_default_maps_come_from_the_original_model():
+    assert load_maps()["model"].startswith("original JART VCM v1b var")
+    assert "read_g_s" in load_maps()["nominal"]["by_temperature"]["293.0"]
+
+
+def test_simplified_maps_follow_the_simplified_ode_before_switching():
+    # The maps fitted from the simplified netlist, against direct integration of the same model.
     sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "spice"))
     import pulse_train as P
 
-    dev = PulseMapDevice(1)
+    dev = PulseMapDevice(1, maps=load_maps(SIMPLIFIED_MAPS))
     ode = JartTudVcm(n_min=dev.n_min, n_max=dev.n_max)
     pts = P.pulse_with_read(P.SET_V, P.SET_W)
     tt = [0.0] + [p[0] for p in pts]
