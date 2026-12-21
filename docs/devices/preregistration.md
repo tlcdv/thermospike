@@ -53,3 +53,20 @@ State bounds and start as in gate A: 0.004, 22 and 0.010 (10^26 m^-3).
 - Gate A3: the simplified model (ngspice netlist of this branch) against the original model in ngspice, nine corners at 293 K, same sweep and metric, tolerance 0.1 decades at every corner.
 - Gate A4: the same comparison for the nominal device at 233, 273, 310 and 358 K, tolerance 0.1 decades at every temperature.
 - Gate B2: the fitted device layer (fit 3) against full ngspice pulse trains of the original model, protocol of gate B, five temperatures, median relative error at most 5% and maximum at most 15% at every temperature.
+
+## Addendum, 2026-12-21 night: pulse edges and the solver settings of the gate B2 reference
+
+Written before the official rerun of gate B2. The tolerances do not change: median relative error at most 5% and maximum at most 15% at every one of the five temperatures.
+
+What was seen before writing this, stated so the reader can weigh it. Gate B2 with fit 5 failed at 273 K only (maximum 93.7% at pulse 42). Three diagnostics followed, all at 273 K on the nominal device:
+
+1. The 1 ns edges of each pulse move the state by about 0.2% of the change over the whole pulse. The read window moves it by less than 1e-7 of the state.
+2. The fit integrated the time to move through the state with the trapezoid rule on a grid with linear interpolation. Near switching the integrand changes by a large factor per grid cell, so each pulse moved the state slightly too little. An exact integral, with the logarithm of the integrand linear inside each cell, removes that bias.
+3. The reference transient itself was not converged. Run again with `reltol` 1e-7 and 1e-9 (from 1e-5) and `vntol` 1e-12 and 1e-14 (from 1e-9), the SET pulse of the original at 273 K ends in a different state and the RESET comes one pulse earlier. Between `reltol` 1e-9 and 1e-10 the read conductance changes by at most 0.26% at 273 K and at most 0.01% at the other temperatures. The old reference differs from the 1e-10 run by up to a factor of 12.6 at 273 K and by up to 0.7% at the other temperatures.
+
+An offline chain at 273 K, with both corrections and a converged reference, gave a maximum relative error of 3.0%; without the edges, 10.2%. The other four temperatures were not checked offline before this addendum.
+
+Changes for the official rerun, nothing else:
+
+- Reference: the gate B2 pulse trains of the original model run with `.options method=gear reltol=1e-9 abstol=1e-15 vntol=1e-14 maxord=2`, maximum step 0.5 ns as before. Gates A0, A3 and A4 keep their settings and results.
+- Fast layer (fit 6): the time integral uses the exact rule of point 2, stored as the logarithm of dt per unit log state on every fifth point of the 4001 point grid. Each rise and fall edge is a staircase of 16 equal voltage steps at the midpoint voltages, each lasting 1/16 ns, chained at fit time on the full grid and stored as the change of log state over one rise and over one fall, for SET and RESET, at every nominal temperature and every corner. The read window and the gaps at 0 V stay out, per point 1.
