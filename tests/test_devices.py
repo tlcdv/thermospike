@@ -504,12 +504,14 @@ def test_legacy_maps_match_commit_e113a46():
             up, down = dev.potentiate(s, n), dev.depress(s, n)
             assert np.array_equal(up, _legacy_inline(maps, t, s, n, "set"))
             assert np.array_equal(down, _legacy_inline(maps, t, s, n, "reset"))
-            assert up.tolist() == LEGACY_GOLDEN[f"{t}_set_{n}"]
-            assert down.tolist() == LEGACY_GOLDEN[f"{t}_reset_{n}"]
+            # Golden values were made on one machine; libm and numpy builds differ by a few
+            # ulp across platforms, so the stored values are compared to 1e-12 relative.
+            np.testing.assert_allclose(up, LEGACY_GOLDEN[f"{t}_set_{n}"], rtol=1e-12, atol=0)
+            np.testing.assert_allclose(down, LEGACY_GOLDEN[f"{t}_reset_{n}"], rtol=1e-12, atol=0)
     dev = PulseMapDevice(12, variability=True, seed=3, maps=maps)
     assert dev.corner.tolist() == LEGACY_GOLDEN["corners"]
-    assert dev.potentiate(s, 2).tolist() == LEGACY_GOLDEN["var_set_2"]
-    assert dev.depress(s, 2).tolist() == LEGACY_GOLDEN["var_reset_2"]
+    np.testing.assert_allclose(dev.potentiate(s, 2), LEGACY_GOLDEN["var_set_2"], rtol=1e-12, atol=0)
+    np.testing.assert_allclose(dev.depress(s, 2), LEGACY_GOLDEN["var_reset_2"], rtol=1e-12, atol=0)
 
 
 # ---------------------------------------------------------------------------
