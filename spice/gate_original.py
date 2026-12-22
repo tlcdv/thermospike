@@ -70,12 +70,17 @@ def sweep_job(job):
     ), orig
 
 
+# Gate B2 reference: tighter solver settings. With reltol 1e-5 the 273 K train was not
+# converged (see the 2026-12-21 night addendum of the preregistration).
+B2_OPTIONS = "method=gear reltol=1e-9 abstol=1e-15 vntol=1e-14 maxord=2"
+
+
 def train_job(job):
     osdi, t0 = job
     pts, reads, t_end = P.train()
     src = P.pwl_source(pts)
     orig = run_original(source=src, t_stop=t_end, osdi=osdi, n0=P.N0, n_min=4e-3, n_max=22.0,
-                        t0=t0, max_step=P.SET_W / 200)
+                        t0=t0, max_step=P.SET_W / 200, options=B2_OPTIONS)
     idx = np.searchsorted(orig["t"], np.array(reads), side="right") - 1
     g = orig["i"][idx] / P.READ_V
     ok = bool(np.all(np.isfinite(orig["n"])) and orig["n"].min() > 4e-3 * 0.99 and orig["n"].max() < 22.0 * 1.01)
@@ -146,6 +151,7 @@ def main():
         gate_a0_pass=all(r["pass"] for r in a0), gate_a3_pass=all(r["pass"] for r in a3),
         gate_a4_pass=all(r["pass"] for r in a4), gate_b2_pass=all(r["pass"] for r in b2),
         tolerances=dict(a_decades=A_TOL, b_median=B_MEDIAN, b_max=B_MAX, current_floor_a=FLOOR),
+        b2_reference_options=B2_OPTIONS,
         a0=a0, a3=a3, a4=a4, b2=b2, seconds=round(time.time() - t_start, 1),
     )
     os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)

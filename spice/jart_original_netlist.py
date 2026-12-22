@@ -25,6 +25,7 @@ def original_netlist(
     n_max: float = 22.0,
     t0: float = 293.0,
     max_step: float = 1e-3,
+    options: str = "method=gear reltol=1e-5 abstol=1e-15 vntol=1e-9 maxord=2",
 ) -> str:
     model = (
         f".model jart jart_vcm_1b_var rnew={r_filament!r} rdet=45e-9 lnew={l_disc!r} ldet=0.4 "
@@ -37,7 +38,7 @@ def original_netlist(
             source,
             "N1 a s jart",
             "Vsense s 0 0",
-            ".options method=gear reltol=1e-5 abstol=1e-15 vntol=1e-9 maxord=2",
+            f".options {options}",
             f".tran {max_step / 10!r} {t_stop!r} 0 {max_step!r}",
             ".control",
             f"pre_osdi {osdi}",
